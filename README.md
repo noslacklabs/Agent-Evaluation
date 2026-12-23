@@ -1,11 +1,11 @@
 # Agent Evaluator
 
-A standalone full-stack agent evaluation application built with FastAPI, React, DeepEval, and SQLite. This directory has no runtime dependency on the AI Cowork core platform and is ready to become its own Git repository.
+A standalone full-stack agent evaluation application built with FastAPI, React, DeepEval, and SQLite. It runs on its own, with no dependency on the AI Cowork core platform.
 
 ## Features
 
 - DeepEval custom, agentic, RAG, multi-turn, and MCP metric catalog
-- REST, WebSocket, Python package, manifest, OpenAI-compatible, framework, Azure OpenAI, and Microsoft Foundry onboarding
+- REST, WebSocket, Python package, manifest, OpenAI-compatible, framework, Langflow, Azure OpenAI, and Microsoft Foundry onboarding
 - CSV, JSONL, and XLSX evaluation datasets and downloadable templates
 - Encrypted connector credentials
 - Visual score dashboard and PDF report export
@@ -18,6 +18,27 @@ A standalone full-stack agent evaluation application built with FastAPI, React, 
 3. Open `http://127.0.0.1:5173`.
 
 The API runs at `http://127.0.0.1:8002`; interactive API documentation is available at `/docs`.
+
+## Evaluate a Langflow flow
+
+Choose the **Langflow** connection type and give it:
+
+- `base_url`: where Langflow runs, for example `http://127.0.0.1:7860`
+- `flow_id`: the flow to call
+- an API key, if your Langflow server asks for one (stored encrypted)
+
+The evaluator calls the flow with a separate session for each question and reads its answer, tool calls, and token usage. Streaming is not supported. Flows built with the blocks in [agent-configurator](https://github.com/noslacklabs/agent-configurator) work the same way.
+
+## Settings
+
+All settings are in `.env`; [`.env.example`](.env.example) lists them.
+
+| Variable | Use |
+|---|---|
+| `GOOGLE_API_KEY`, `GEMINI_MODEL_NAME`, `USE_GEMINI_MODEL`, `DEEPEVAL_JUDGE_MODEL` | The judge model |
+| `FRONTEND_ORIGIN`, `VITE_EVALUATOR_API_URL` | Addresses of the frontend and the API |
+| `EVALUATOR_ENCRYPTION_KEY` | Key for stored credentials; generated locally if empty |
+| `EVALUATOR_MAX_UPLOAD_BYTES`, `EVALUATOR_AGENT_TIMEOUT_SECONDS`, `EVALUATOR_PYTHON_TIMEOUT_SECONDS` | Limits |
 
 ## Manual setup
 
@@ -57,15 +78,6 @@ cd ..\frontend
 npm run build
 ```
 
-## Create the new repository
-
-```powershell
-git init
-git add .
-git commit -m "Initial standalone agent evaluator"
-git branch -M main
-git remote add origin <your-new-repository-url>
-git push -u origin main
-```
+## Keep out of Git
 
 Never commit `.env`, `backend/data`, uploaded agent packages, or generated credentials. They are already covered by `.gitignore`.
