@@ -1,27 +1,73 @@
 from __future__ import annotations
 
+import gc
 import io
 import os
+import shutil
 import tempfile
+import time
 import unittest
+from contextlib import ExitStack
+from pathlib import Path
+from unittest.mock import patch
+
+
+def _remove_temp_dir(path: Path) -> None:
+    gc.collect()
+    for attempt in range(5):
+        try:
+            shutil.rmtree(path)
+            return
+        except FileNotFoundError:
+            return
+        except PermissionError:
+            if attempt == 4:
+                raise
+            gc.collect()
+            time.sleep(0.05)
 
 
 class ServiceSmokeTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.temp_dir = tempfile.TemporaryDirectory()
-        os.environ["EVALUATOR_DATA_DIR"] = cls.temp_dir.name
         os.environ["OPENAI_API_KEY"] = "test-key-for-construction-only"
+        import config
+        import database
+        import encryption
+        import routes
         from fastapi.testclient import TestClient
         from main import app
 
+        cls.temp_dir = Path(tempfile.mkdtemp(prefix="evaluator-service-test-")).resolve()
+        uploads = cls.temp_dir / "uploads"
+        packages = cls.temp_dir / "packages"
+        db_path = cls.temp_dir / "evaluator.db"
+
+        cls._stack = ExitStack()
+        for mod, attrs in (
+            (config, {"DATA_DIR": cls.temp_dir, "UPLOAD_DIR": uploads, "PACKAGE_DIR": packages, "DB_PATH": db_path}),
+            (database, {"DB_PATH": db_path}),
+            (encryption, {"KEY_FILE": cls.temp_dir / ".evaluator.key"}),
+            (routes, {"UPLOAD_DIR": uploads, "PACKAGE_DIR": packages}),
+        ):
+            for attr, value in attrs.items():
+                cls._stack.enter_context(patch.object(mod, attr, value))
+
         cls.client_context = TestClient(app)
-        cls.client = cls.client_context.__enter__()
+        try:
+            cls.client = cls.client_context.__enter__()
+        except Exception:
+            cls._stack.close()
+            _remove_temp_dir(cls.temp_dir)
+            raise
 
     @classmethod
     def tearDownClass(cls):
-        cls.client_context.__exit__(None, None, None)
-        cls.temp_dir.cleanup()
+        try:
+            cls.client_context.__exit__(None, None, None)
+        finally:
+            cls._stack.close()
+            _remove_temp_dir(cls.temp_dir)
 
     def test_health_and_metric_catalog(self):
         health = self.client.get("/health")
